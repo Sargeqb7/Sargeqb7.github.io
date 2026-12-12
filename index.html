@@ -179,17 +179,19 @@ function accepted(){
   const rs=[...reports].sort((a,b)=>a.ts-b.ts),out=[],bad={};trust={};
   const near=(a,b)=>Math.abs(key(a)-key(b))<=1;
   const agree=r=>new Set(rs.filter(o=>o.dev!==r.dev&&Math.abs(o.ts-r.ts)<3*60e3&&near(o,r)).map(o=>o.dev)).size;
+  const backedLater=r=>rs.some(o=>o!==r&&o.ts>r.ts+20e3&&o.ts-r.ts<12*60e3&&key(o)>=key(r)-1);
   for(const r of rs){
     const last=out[out.length-1];
     if(isV(r)){out.push(r);trust[r.id]='v';continue}
-    if((bad[r.dev]||0)>=2)continue;
+    if((bad[r.dev]||0)>=3)continue;
     const n=agree(r);
-    if(!last){if(n>=1){out.push(r);trust[r.id]=n+1}continue}
-    if(lt(r,last)&&!(r.e==last.e&&r.h==last.h)){ // backward
+    if(!last){out.push(r);trust[r.id]=n+1;continue}
+    if(r.e==last.e&&r.h==last.h){continue}
+    if(lt(r,last)){ // going backward needs 2 other parents
       if(n>=2&&!isV(last)){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;continue}
     let ok=true;const tl=T(last),tr=T(r);
-    if(tl!=null&&tr!=null){const exp=tl+(r.ts-last.ts)/1e3;ok=Math.abs(tr-exp)<=8*60} // within 8 min of where the meet should be
-    if(ok||n>=1){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;
+    if(tl!=null&&tr!=null){const exp=tl+(r.ts-last.ts)/1e3;ok=tr-exp<=25*60} // big jumps ahead need backup
+    if(ok||n>=1||backedLater(r)){out.push(r);trust[r.id]=n+1}
   }
   return out;
 }
