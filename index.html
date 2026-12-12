@@ -89,6 +89,14 @@ nav a.on{background:#fff;color:var(--pool)}
  <div class="row"><label for="buf">Alarm me</label><input id="buf" type="number" min="1" max="30" value="5"><span>minutes before</span></div>
  <p class="mute">Times are estimates from parents' taps and how long heats are really taking. Your swims are saved on this phone only.</p>
 </div></section>
+<section class="sec" style="border-top:1px solid var(--line)"><div class="wrap">
+ <h2>Verified reporters</h2>
+ <p id="trustState"></p>
+ <p class="mute">This phone's code: <b id="myCode">…</b>. The key stays on this phone and can't be shared or copied.</p>
+ <form class="row" id="askRow"><input name="n" placeholder="Your name" style="width:auto;flex:1" maxlength="30"><button class="primary" style="margin:0">Ask to be verified</button></form>
+ <div id="pending"></div>
+ <p class="mute" id="vlist"></p>
+</div></section>
 </main>
 
 <style>
@@ -173,12 +181,12 @@ function accepted(){
   const agree=r=>new Set(rs.filter(o=>o.dev!==r.dev&&Math.abs(o.ts-r.ts)<3*60e3&&near(o,r)).map(o=>o.dev)).size;
   for(const r of rs){
     const last=out[out.length-1];
-    if(r.v){out.push(r);trust[r.id]='v';continue}
+    if(isV(r)){out.push(r);trust[r.id]='v';continue}
     if((bad[r.dev]||0)>=2)continue;
     const n=agree(r);
     if(!last){if(n>=1){out.push(r);trust[r.id]=n+1}continue}
     if(lt(r,last)&&!(r.e==last.e&&r.h==last.h)){ // backward
-      if(n>=2&&!last.v){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;continue}
+      if(n>=2&&!isV(last)){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;continue}
     let ok=true;const tl=T(last),tr=T(r);
     if(tl!=null&&tr!=null){const exp=tl+(r.ts-last.ts)/1e3;ok=Math.abs(tr-exp)<=8*60} // within 8 min of where the meet should be
     if(ok||n>=1){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;
@@ -275,34 +283,69 @@ function route(){
 addEventListener('hashchange',route);route();
 
 /* ---------- data ---------- */
-let undone=new Set(),raw=[{id:'seed-51-4',e:51,h:4,ts:1797102480000,dev:'justin',v:true}];reports=raw.slice();
-const PUB={"kty": "EC", "crv": "P-256", "x": "milrbu7_gzYhV4qiKb55T0D6DBTD8TNeoCZp9SI_joI", "y": "Wx4ZsgbKw3gpv5Lmw7wupuChZerQYSHpMVaS36yK9hk"};
-let pubKey=null,hostKey=null;
+let undone=new Set(),raw=[{id:'seed-51-4',e:51,h:4,ts:1797102480000,dev:'justin',seed:1}];reports=raw.slice();
+const MASTER={"kty": "EC", "crv": "P-256", "x": "VsNUJqYQtPsMyAxF16lFMxnIsmKutTE7yCOj4jk1IuY", "y": "ItZw57u152PnGmwSIsqrKP10Af9cTbV4vByuHeoFSbc"};
+const enc=t=>new TextEncoder().encode(t),EC={name:'ECDSA',namedCurve:'P-256'},SG={name:'ECDSA',hash:'SHA-256'};
 const b64=u=>Uint8Array.from(atob(u.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const ub64=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const msgOf=x=>`${x.id}|${x.e}|${x.h}|${x.ts}`;
-async function keys(){try{pubKey=await crypto.subtle.importKey('jwk',{...PUB,ext:true},{name:'ECDSA',namedCurve:'P-256'},false,['verify'])}catch(e){}
-  const d=ls.get('hc_host',null);if(d){try{hostKey=await crypto.subtle.importKey('jwk',{...PUB,d,ext:true},{name:'ECDSA',namedCurve:'P-256'},false,['sign'])}catch(e){}}
-  $('#hostBadge').hidden=!hostKey}
-async function verify(x){if(!x.sig||!pubKey)return false;try{return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},pubKey,b64(x.sig),new TextEncoder().encode(msgOf(x)))}catch(e){return false}}
-async function ingest(m){try{const x=JSON.parse(m);if(x.sig&&!x.undo)x.v=await verify(x);else if(!x.undo)x.v=false;if(x.undo){const t=raw.find(r=>r.id===x.undo);if(!t||!t.v||x.host)undone.add(x.undo)}else if(x.e>0&&x.h>0&&x.id){if(!raw.some(r=>r.id===x.id))raw.push(x)}reports=raw.filter(r=>!undone.has(r.id));render()}catch(e){}}
+let masterKey=null,devKey=null,devPub=null,devFp='',approvals=[],approved={},requests={};const pubCache={};
+async function fpOf(p){return ub64(await crypto.subtle.digest('SHA-256',enc(p.x+'.'+p.y))).slice(0,8)}
+async function impPub(p){const k=p.x+p.y;if(!pubCache[k])pubCache[k]=crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:p.x,y:p.y,ext:true},EC,false,['verify']);return pubCache[k]}
+async function vfy(p,sig,txt){try{return await crypto.subtle.verify(SG,await impPub(p),b64(sig),enc(txt))}catch(e){return false}}
+function idb(op,k,v){return new Promise((res,rej)=>{try{const o=indexedDB.open('heatcheck',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onsuccess=()=>{const t=o.result.transaction('k',op==='get'?'readonly':'readwrite').objectStore('k');const q=op==='get'?t.get(k):t.put(v,k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)};o.onerror=()=>rej(o.error)}catch(e){rej(e)}})}
+async function keys(){
+  try{masterKey=await crypto.subtle.importKey('jwk',{...MASTER,ext:true},EC,false,['verify'])}catch(e){}
+  try{let kp=await idb('get','kp');if(!kp){kp=await crypto.subtle.generateKey(EC,false,['sign','verify']);await idb('put','kp',kp)}
+    devKey=kp.privateKey;const j=await crypto.subtle.exportKey('jwk',kp.publicKey);devPub={x:j.x,y:j.y};devFp=await fpOf(devPub)}catch(e){devKey=null}
+  $('#myCode').textContent=devFp||'unavailable on this browser';renderTrust();
+}
+const signTxt=async t=>ub64(await crypto.subtle.sign(SG,devKey,enc(t)));
+const isV=r=>!!(r.seed||(r.sigOk&&approved[r.fp]));
+const isAdmin=fp=>approved[fp]&&approved[fp].role==='admin';
+async function recompute(){ // approvals can chain: master -> admin -> reporter
+  let changed=true,g=0;
+  while(changed&&g++<10){changed=false;for(const a of approvals){if(approved[a.approve])continue;
+    let ok=false;if(a.by==='master'){try{ok=await crypto.subtle.verify(SG,masterKey,b64(a.sig),enc('approve|'+a.approve+'|'+a.role))}catch(e){}}
+    else if(isAdmin(a.by)&&a.bypub&&await fpOf(a.bypub)===a.by){ok=await vfy(a.bypub,a.sig,'approve|'+a.approve+'|'+a.role)}
+    if(ok){approved[a.approve]={role:a.role,name:a.name||''};changed=true}}}
+  renderTrust();render();
+}
+async function ingest(m){try{const x=JSON.parse(m);
+  if(x.approve){if(!approvals.some(a=>a.sig===x.sig)){approvals.push(x);await recompute()}return}
+  if(x.req&&x.pub){const f=await fpOf(x.pub);requests[f]={name:String(x.name||'').slice(0,30),ts:x.ts,pub:x.pub};renderTrust();return}
+  if(x.undo){const t=raw.find(r=>r.id===x.undo);let ok=!t||(!isV(t)&&t.dev===x.dev);
+    if(t&&!ok&&x.pub&&x.sig&&await vfy(x.pub,x.sig,'undo|'+x.undo)){const f=await fpOf(x.pub);ok=f===t.fp||isAdmin(f)}
+    if(ok)undone.add(x.undo)}
+  else if(x.e>0&&x.h>0&&x.id&&!raw.some(r=>r.id===x.id)){
+    if(x.pub&&x.sig){x.sigOk=await vfy(x.pub,x.sig,`${x.id}|${x.e}|${x.h}|${x.ts}`);x.fp=await fpOf(x.pub)}
+    if(!raw.some(r=>r.id===x.id))raw.push(x)}
+  reports=raw.filter(r=>!undone.has(r.id));render()}catch(e){}}
 function connect(){
   let es;try{es=new EventSource(NT+'/sse?since=12h')}catch(e){}
   if(es){es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event==='message')ingest(d.message)}catch(e){}};es.onopen=()=>{$('#live').textContent='Live'};es.onerror=()=>{$('#live').textContent='Reconnecting…'}}
-  const poll=async()=>{try{const t=await (await fetch(NT+'/json?poll=1&since=12h')).text();t.split('\n').forEach(l=>{if(!l)return;try{const d=JSON.parse(l);if(d.event==='message')ingest(d.message)}catch(e){}})}catch(e){}};
+  const poll=async()=>{try{const t=await (await fetch(NT+'/json?poll=1&since=12h')).text();for(const l of t.split('\n')){if(!l)continue;try{const d=JSON.parse(l);if(d.event==='message')await ingest(d.message)}catch(e){}}}catch(e){}};
   poll();setInterval(poll,30000);
 }
-async function send(obj){if(hostKey&&obj.e){obj.sig=ub64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},hostKey,new TextEncoder().encode(msgOf(obj))))}const r=await fetch(NT,{method:'POST',body:JSON.stringify(obj)});if(!r.ok)throw new Error(r.status);ingest(JSON.stringify(obj))}
+async function send(obj){const r=await fetch(NT,{method:'POST',body:JSON.stringify(obj)});if(!r.ok)throw new Error(r.status);await ingest(JSON.stringify(obj))}
 async function report(e,h){
-  const id=Date.now()+'-'+dev;
-  try{await send({id,e,h,ts:Date.now(),dev});selTouched=false;toast(`Reported Event ${e} Heat ${h}`)}catch(err){toast('Could not send. Check your connection.')}
+  const id=Date.now()+'-'+dev,ts=Date.now(),o={id,e,h,ts,dev};
+  if(devKey&&approved[devFp]){o.pub=devPub;o.sig=await signTxt(`${id}|${e}|${h}|${ts}`)}
+  try{await send(o);selTouched=false;toast(`Reported Event ${e} Heat ${h}`)}catch(err){toast('Could not send. Check your connection.')}
+}
+function renderTrust(){
+  const me=approved[devFp];$('#hostBadge').hidden=!me;
+  $('#trustState').textContent=me?(me.role==='admin'?'This phone is a verified reporter and can approve others.':'This phone is a verified reporter.'):(requests[devFp]?'Request sent. Waiting for approval.':'This phone is not verified. Taps still count, but need other parents to agree.');
+  $('#askRow').hidden=!!me||!devKey;
+  const pend=Object.entries(requests).filter(([f])=>!approved[f]);
+  $('#pending').innerHTML=isAdmin(devFp)&&pend.length?'<h3>Waiting for approval</h3>'+pend.map(([f,r])=>`<div class="row"><span><b>${esc(r.name||'No name')}</b> · code ${esc(f)}</span><button data-ok="${esc(f)}">Approve</button></div>`).join(''):'';
+  const list=Object.entries(approved);$('#vlist').textContent=list.length?'Verified: '+list.map(([f,a])=>(a.name||f)).join(', '):'';
 }
 /* ---------- events ---------- */
 $('#nextBtn').onclick=()=>{const s=state();if(!s){toast('Set the event and heat below first');return}
   const n=nextPos(s.last);if(!n){toast('That was the last heat');return}report(n.e,n.h)};
 $('#setBtn').onclick=()=>report(sel.e,sel.h);
 $('#setRow').addEventListener('click',ev=>{const b=ev.target.closest('[data-s]');if(!b)return;const[k,d]=b.dataset.s.split(',');if(k==='e'&&evList.length){let i=evList.findIndex(x=>x>=sel.e);if(i<0)i=evList.length-1;if(evList[i]!==sel.e&&+d<0)i--;else i+= +d;sel.e=evList[Math.max(0,Math.min(evList.length-1,i))];sel.h=1}else if(k==='h'){sel.h=Math.max(1,Math.min(info(sel.e).heats,sel.h+ +d))}else sel[k]=Math.max(1,sel[k]+ +d);selTouched=true;$('#sE').textContent=sel.e;$('#sH').textContent=sel.h});
-$('#undoBtn').onclick=async()=>{const mine=reports.filter(r=>r.dev===dev).sort((a,b)=>b.ts-a.ts)[0];if(!mine)return;try{await send({undo:mine.id,...(hostKey?{host:1}:{})});toast('Removed your last tap')}catch(e){toast('Could not undo')}};
+$('#undoBtn').onclick=async()=>{const mine=reports.filter(r=>r.dev===dev).sort((a,b)=>b.ts-a.ts)[0];if(!mine)return;try{const u={undo:mine.id,dev};if(devKey&&approved[devFp]){u.pub=devPub;u.sig=await signTxt('undo|'+mine.id)}await send(u);toast('Removed your last tap')}catch(e){toast('Could not undo')}};
 $('#addForm').onsubmit=ev=>{ev.preventDefault();if(!mid){toast('Pick a meet first');return}const f=new FormData(ev.target),e=parseInt(f.get('e')),h=parseInt(f.get('h'));if(!(e>0&&h>0))return;
   const ws=watches();ws.push({e,h,who:String(f.get('who')||'').trim().slice(0,30)});ls.set('hc_w_'+mid,ws);ev.target.reset();render()};
 $('#swims').addEventListener('click',ev=>{const b=ev.target.closest('[data-del]');if(!b)return;const ws=watches();ws.splice(+b.dataset.del,1);ls.set('hc_w_'+mid,ws);render()});
@@ -313,9 +356,12 @@ $('#alarmOn').onclick=()=>{try{audio=audio||new (window.AudioContext||window.web
 $('#ackBtn').onclick=()=>{acked[$('#alarmBox').dataset.k]=1;$('#alarmBox').hidden=true;clearInterval(ringing);ringing=null};
 
 
+$('#askRow').onsubmit=async ev=>{ev.preventDefault();if(!devPub)return;const n=String(new FormData(ev.target).get('n')||'').trim().slice(0,30);try{await send({req:1,pub:devPub,name:n,ts:Date.now()});toast('Request sent')}catch(e){toast('Could not send')}};
+$('#pending').addEventListener('click',async ev=>{const b=ev.target.closest('[data-ok]');if(!b||!isAdmin(devFp))return;const f=b.dataset.ok,r=requests[f];if(!r)return;
+  try{await send({approve:f,role:'reporter',name:r.name,by:devFp,bypub:devPub,sig:await signTxt('approve|'+f+'|reporter')});toast('Approved '+(r.name||f))}catch(e){toast('Could not approve')}});
 setInterval(render,15000);render();
 
-if(location.hash.startsWith('#host=')){ls.set('hc_host',location.hash.slice(6));history.replaceState(null,'',location.pathname+'#now');route()}
+if(location.hash.startsWith('#host='))history.replaceState(null,'',location.pathname+'#now');
 buildSeq();renderEvents();render();keys().then(connect);
 }
 </script>
