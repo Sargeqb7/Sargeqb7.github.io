@@ -58,6 +58,7 @@ nav a.on{background:#fff;color:var(--pool)}
 <section class="board"><div class="wrap">
  <div class="lbl"><span id="meetName"></span> · <span id="live">Connecting…</span> <b id="hostBadge" hidden>· You are a verified reporter</b></div>
  <div class="big"><div><small>Event</small><span class="num" id="cE">–</span></div><div><small>Heat</small><span class="num" id="cH">–</span></div></div>
+ <div id="meetEnd" style="font-family:'Barlow Condensed';font-size:24px;margin-top:6px"></div>
  <div id="nowNote">Pick or start a meet to begin.</div>
  <div class="rep"><button id="nextBtn">Next heat just started</button><button class="alt" id="undoBtn" hidden>Undo my last tap</button></div>
  <div class="step" id="setRow">
@@ -122,7 +123,7 @@ textarea{width:100%;min-height:120px;font:16px/1.4 Barlow;border:1px solid var(-
 #v-tv a{position:absolute;top:12px;left:12px;color:#fff}
 #tvNote{font-size:min(4vw,4vh);margin-top:10px;opacity:.85}
 </style>
-<div id="v-tv" hidden><a href="#now">Back</a><div class="lbl" id="tvMeet"></div><div style="display:flex;gap:6vw;justify-content:center"><div><div class="lbl">EVENT</div><div class="num" id="tvE">–</div></div><div><div class="lbl">HEAT</div><div class="num" id="tvH">–</div></div></div><div id="tvNote"></div></div>
+<div id="v-tv" hidden><a href="#now">Back</a><div class="lbl" id="tvMeet"></div><div style="display:flex;gap:6vw;justify-content:center"><div><div class="lbl">EVENT</div><div class="num" id="tvE">–</div></div><div><div class="lbl">HEAT</div><div class="num" id="tvH">–</div></div></div><div id="tvNote"></div><div id="tvEnd" style="font-size:min(4vw,4vh);margin-top:6px"></div></div>
 
 <style>
 dialog{border:0;border-radius:16px;padding:20px;width:min(420px,92vw);background:var(--bg);color:var(--ink)}
@@ -233,6 +234,8 @@ function render(){
     $('#nowNote').textContent=note;$('#tvNote').textContent=`Updated ${ago(s.el*1e3)}`;
     if(!selTouched){sel={e:s.last.e,h:s.last.h}}
   }else if(meet){$('#cE').textContent='–';$('#cH').textContent='–';$('#nowNote').textContent='No reports yet. If you are poolside, set the event and heat below and tap Report this.';$('#tvE').textContent='–';$('#tvH').textContent='–'}
+  if(seq.length){const L=seq[seq.length-1],endMs=s?Date.now()+(eta(L,s)+heatSec(L.e))*1e3:schedMs(L)+heatSec(L.e)*1e3;
+    const txt=endMs<Date.now()?'Meet is over':`Meet ends about ${fmt(endMs)}`+(s?'':' (program)');$('#meetEnd').textContent=txt;$('#tvEnd').textContent=txt}
   $('#sE').textContent=sel.e;$('#sH').textContent=sel.h;
   $('#undoBtn').hidden=!reports.some(r=>r.dev===dev&&Date.now()-r.ts<10*60e3);
   renderSwims(s);
