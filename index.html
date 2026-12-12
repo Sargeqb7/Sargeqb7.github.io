@@ -46,8 +46,15 @@ nav a.on{background:#fff;color:var(--pool)}
 .big small{display:block;font-family:Barlow;font-size:14px;opacity:.8}
 #nowNote{margin-top:6px;font-size:15px;opacity:.9}
 .rep{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.rep button{background:var(--red);color:#fff;font-size:18px;flex:1 1 200px;min-height:56px}
-.rep .alt{background:rgba(255,255,255,.16);flex:0 1 auto;font-size:16px}
+.rep button{background:var(--red);color:#fff;font-size:21px;flex:1 1 200px;min-height:68px;border-radius:14px}
+.alt{background:rgba(255,255,255,.16);color:#fff;margin-top:8px}
+.nowlbl{font-size:18px;font-weight:600;margin-top:8px}
+.evname{font-size:22px;font-weight:600}
+.why{font-size:16px;line-height:1.45;margin:12px 0 6px}
+.helpers{font-size:15px;opacity:.9}
+.stale{background:#f2a516;color:#1a1200;border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:600}
+.fix{margin-top:12px}.fix summary{cursor:pointer;opacity:.85;min-height:44px;display:flex;align-items:center}
+.meetend{font-family:'Barlow Condensed';font-size:24px;margin-top:10px;border-top:1px solid rgba(255,255,255,.25);padding-top:10px}
 .step{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border-radius:12px;padding:6px 8px;margin-top:10px;flex-wrap:wrap}
 .step b{font-family:"Barlow Condensed";font-size:30px;min-width:44px;text-align:center}
 .step button{background:rgba(255,255,255,.2);color:#fff;width:44px;padding:0}
@@ -57,15 +64,23 @@ nav a.on{background:#fff;color:var(--pool)}
 <main id="v-now">
 <section class="board"><div class="wrap">
  <div class="lbl"><span id="meetName"></span> · <span id="live">Connecting…</span> <b id="hostBadge" hidden>· You are a verified reporter</b></div>
+ <div class="nowlbl">In the pool now</div>
  <div class="big"><div><small>Event</small><span class="num" id="cE">–</span></div><div><small>Heat</small><span class="num" id="cH">–</span></div></div>
- <div id="meetEnd" style="font-family:'Barlow Condensed';font-size:24px;margin-top:6px"></div>
- <div id="nowNote">Pick or start a meet to begin.</div>
- <div class="rep"><button id="nextBtn">Next heat just started</button><button class="alt" id="undoBtn" hidden>Undo my last tap</button></div>
+ <div id="evName" class="evname"></div>
+ <div id="nowNote"></div>
+ <div id="stale" class="stale" hidden></div>
+ <div class="rep"><button id="nextBtn">👆 Tap when the next heat starts</button></div>
+ <p class="why">This app is only as good as the parents using it. <b>If you can see the pool, tap the button every time a new heat starts.</b> Your taps keep everyone's times right.</p>
+ <div id="helpers" class="helpers"></div>
+ <details class="fix"><summary>Wrong event on the screen? Fix it here</summary>
  <div class="step" id="setRow">
   <span>Event</span><button data-s="e,-1" aria-label="Event down">−</button><b id="sE">1</b><button data-s="e,1" aria-label="Event up">+</button>
   <span>Heat</span><button data-s="h,-1" aria-label="Heat down">−</button><b id="sH">1</b><button data-s="h,1" aria-label="Heat up">+</button>
-  <button class="go" id="setBtn">Report this</button>
+  <button class="go" id="setBtn">Send fix</button>
  </div>
+ <button class="alt" id="undoBtn" hidden>Undo my last tap</button>
+ </details>
+ <div id="meetEnd" class="meetend"></div>
 </div></section>
 
 <style>
@@ -83,7 +98,7 @@ nav a.on{background:#fff;color:var(--pool)}
 .row input{width:80px}
 </style>
 <section class="sec"><div class="wrap">
- <h2>My swims</h2>
+ <h2>My swimmer</h2>
  <button id="alarmOn">Turn on alarms (keep this page open)</button>
  <div id="swims"></div>
  <form class="row" id="findForm" style="margin:0 0 12px"><input name="q" placeholder="Swimmer's last name" autocomplete="off" style="width:auto;flex:1"><button class="primary" style="margin:0">Find swims</button></form>
@@ -123,7 +138,7 @@ textarea{width:100%;min-height:120px;font:16px/1.4 Barlow;border:1px solid var(-
 #v-tv a{position:absolute;top:12px;left:12px;color:#fff}
 #tvNote{font-size:min(4vw,4vh);margin-top:10px;opacity:.85}
 </style>
-<div id="v-tv" hidden><a href="#now">Back</a><div class="lbl" id="tvMeet"></div><div style="display:flex;gap:6vw;justify-content:center"><div><div class="lbl">EVENT</div><div class="num" id="tvE">–</div></div><div><div class="lbl">HEAT</div><div class="num" id="tvH">–</div></div></div><div id="tvNote"></div><div id="tvEnd" style="font-size:min(4vw,4vh);margin-top:6px"></div></div>
+<div id="v-tv" hidden><a href="#now">Back</a><div class="lbl" id="tvMeet"></div><div style="display:flex;gap:6vw;justify-content:center"><div><div class="lbl">EVENT</div><div class="num" id="tvE">–</div></div><div><div class="lbl">HEAT</div><div class="num" id="tvH">–</div></div></div><div id="tvNote"></div><div id="tvEnd" style="font-size:min(4vw,4vh);margin-top:6px"></div><div style="font-size:min(3.2vw,3.2vh);margin-top:2vh;opacity:.9">Parents: open <b>sargeqb7.github.io</b> and tap when each heat starts</div></div>
 
 <style>
 dialog{border:0;border-radius:16px;padding:20px;width:min(420px,92vw);background:var(--bg);color:var(--ink)}
@@ -249,11 +264,14 @@ function render(){
   if(s){
     $('#cE').textContent=s.last.e;$('#cH').textContent=s.last.h;$('#tvE').textContent=s.last.e;$('#tvH').textContent=s.last.h;
     const moved=s.est.e!=s.last.e||s.est.h!=s.last.h;
-    const lab=events[s.last.e]&&events[s.last.e].label;
-    const dr=s.drift==null?'':s.drift>1?` · ${s.drift} min behind program`:s.drift<-1?` · ${-s.drift} min ahead of program`:' · on program time';
-    const tv=trust[s.last.id],tl=tv==='v'?'✓ Verified reporter':tv>1?`✓ Confirmed by ${tv} parents`:'1 parent, not yet confirmed';
-    const note=(lab?lab+' · ':'')+tl+` · Reported ${ago(s.el*1e3)}${dr} · ${s.devs} parent${s.devs==1?'':'s'} reporting`+(moved?` · probably on Event ${s.est.e} Heat ${s.est.h} by now`:'')+(s.el>15*60?' · No recent taps. If you are poolside, tap below.':'');
-    $('#nowNote').textContent=note;$('#tvNote').textContent=`Updated ${ago(s.el*1e3)}`;
+    const lab=events[s.last.e]&&events[s.last.e].label;$('#evName').textContent=lab||'';
+    const tv=trust[s.last.id],who=tv==='v'?'a verified parent':tv>1?`${tv} parents`:'1 parent (not confirmed yet)';
+    const mins=Math.floor(s.el/60);
+    $('#nowNote').textContent=`Updated ${mins<1?'just now':mins+' min ago'} by ${who}.`+(moved?` It's probably on Event ${s.est.e} Heat ${s.est.h} by now.`:'');
+    const st=$('#stale');
+    if(s.el>4*60){st.hidden=false;st.textContent=`⚠ No one has tapped in ${mins} minutes, so times may be off. If you can see the pool, tap when the next heat starts.`}else st.hidden=true;
+    const helpers=new Set(reports.map(r=>r.dev)).size;$('#helpers').textContent=helpers?`🙌 ${helpers} parent${helpers==1?' has':'s have'} helped today.`:'';
+    $('#tvNote').textContent=`Updated ${ago(s.el*1e3)}`;
     if(!selTouched){sel={e:s.last.e,h:s.last.h}}
   }else if(meet){$('#cE').textContent='–';$('#cH').textContent='–';$('#nowNote').textContent='No reports yet. If you are poolside, set the event and heat below and tap Report this.';$('#tvE').textContent='–';$('#tvH').textContent='–'}
   if(seq.length){const L=seq[seq.length-1],endMs=s?Date.now()+(eta(L,s)+heatDur(L,s.m))*1e3:schedMs(L)+heatSec(L.e)*1e3;
@@ -365,7 +383,7 @@ async function send(obj){const r=await fetch(NT,{method:'POST',body:JSON.stringi
 async function report(e,h){
   const id=Date.now()+'-'+dev,ts=Date.now(),o={id,e,h,ts,dev};
   if(devKey&&approved[devFp]){o.pub=devPub;o.sig=await signTxt(`${id}|${e}|${h}|${ts}`)}
-  try{await send(o);selTouched=false;toast(`Reported Event ${e} Heat ${h}`)}catch(err){toast('Could not send. Check your connection.')}
+  try{await send(o);selTouched=false;toast(`Thanks! Event ${e} Heat ${h} sent. You just made everyone's times better.`)}catch(err){toast('Could not send. Check your connection.')}
 }
 function renderTrust(){
   const me=approved[devFp];$('#hostBadge').hidden=!me;
