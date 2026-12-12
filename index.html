@@ -62,6 +62,28 @@ nav a.on{background:#fff;color:var(--pool)}
 .step .go{width:auto;padding:0 14px;background:#fff;color:var(--pool);margin-left:auto}
 </style>
 <main id="v-now">
+<section class="fb" id="fbBox"><div class="wrap">
+ <h2>Thanks for testing Heat Check today!</h2>
+ <p>You helped prove it works. Two quick questions so we can make it better:</p>
+ <form id="fbForm">
+  <p><b>1. Would you pay $2–3 per meet for this?</b></p>
+  <div class="opts">
+   <label><input type="radio" name="pay" value="Yes"> Yes</label>
+   <label><input type="radio" name="pay" value="Maybe"> Maybe</label>
+   <label><input type="radio" name="pay" value="No"> No</label>
+  </div>
+  <p><b>2. What would make it better?</b></p>
+  <textarea name="better" maxlength="600" placeholder="Anything at all"></textarea>
+  <button class="primary">Send</button>
+ </form>
+ <p id="fbDone" hidden><b>Got it, thank you!</b></p>
+</div></section>
+<style>
+.fb{background:#fff7e0;color:#1a1200;padding:16px 0}
+.fb h2{font-size:26px}.opts{display:flex;gap:10px;flex-wrap:wrap}
+.opts label{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #e5d7a8;border-radius:10px;padding:0 14px;min-height:44px}
+.fb textarea{background:#fff;color:#1a1200}
+</style>
 <section class="board"><div class="wrap">
  <div class="lbl"><span id="meetName"></span> · <span id="live">Connecting…</span> <b id="hostBadge" hidden>· You are a verified reporter</b></div>
  <div class="nowlbl">In the pool now</div>
@@ -430,6 +452,11 @@ $('#findForm').onsubmit=async ev=>{ev.preventDefault();const q=String(new FormDa
 $('#pick').addEventListener('click',ev=>{const b=ev.target.closest('[data-pick]');if(!b)return;const k=found[+b.dataset.pick];if(!k)return;
   const ws=watches();let added=0;for(const[e,h]of k.ev)if(!ws.some(w=>w.e==e&&w.h==h)){ws.push({e,h,who:k.f.slice(0,30)});added++}
   ls.set('hc_w_'+mid,ws);$('#findForm').reset();$('#pick').innerHTML='';found=[];$('#findMsg').textContent=`Added ${added} swim${added==1?'':'s'} for ${k.f}.`;render()});
+try{if(ls.get('hc_fb',0)){$('#fbForm').hidden=true;$('#fbDone').hidden=false}}catch(e){}
+$('#fbForm').onsubmit=async ev=>{ev.preventDefault();const f=new FormData(ev.target),pay=f.get('pay')||'',better=String(f.get('better')||'').trim().slice(0,600);
+  if(!pay&&!better){toast('Pick an answer or type something first');return}
+  try{const r=await fetch('https://ntfy.sh/heatcheck-feedback-q7m4k2x9',{method:'POST',body:JSON.stringify({pay,better,dev,ts:Date.now()})});if(!r.ok)throw 0;
+    ls.set('hc_fb',1);$('#fbForm').hidden=true;$('#fbDone').hidden=false}catch(e){toast('Could not send. Try again.')}};
 setInterval(render,15000);render();
 
 if(location.hash.startsWith('#host='))history.replaceState(null,'',location.pathname+'#now');
