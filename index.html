@@ -188,7 +188,7 @@ function accepted(){
     if(!last){out.push(r);trust[r.id]=n+1;continue}
     if(r.e==last.e&&r.h==last.h){continue}
     if(lt(r,last)){ // going backward needs 2 other parents
-      if(n>=2&&!isV(last)){out.push(r);trust[r.id]=n+1}else bad[r.dev]=(bad[r.dev]||0)+1;continue}
+      if(n>=2&&!isV(last)){out.push(r);trust[r.id]=n+1}else if(Date.now()-r.ts<15*60e3)bad[r.dev]=(bad[r.dev]||0)+1;continue}
     let ok=true;const tl=T(last),tr=T(r);
     if(tl!=null&&tr!=null){const exp=tl+(r.ts-last.ts)/1e3;ok=tr-exp<=25*60} // big jumps ahead need backup
     if(ok||n>=1||backedLater(r)){out.push(r);trust[r.id]=n+1}
