@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heat Check</title>
+<meta name="description" content="A swim meet tracker where parents on the pool deck tap to report which event and heat is in the water. Everyone else sees the current event and a countdown to their own swimmer's events, with an alarm five minutes before. Includes a big-screen scoreboard view. Similar to a live heat indicator or meet timeline app.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#06182a);--ink:light-dark(#0b1f33,#eaf4fb);--pool:#0b4a7a;--aqua:#1fb5c9;--red:#e03a3e;--card:light-dark(#eef6fb,#0d2a45);--line:light-dark(#cfe0ec,#1d3d5c);--mute:light-dark(#4b6275,#9db8cc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h2{font-size:28px;margin-bottom:10px}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px}
+button{border:0;padding:0 16px;font-weight:600;cursor:pointer;background:var(--card);color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--aqua);outline-offset:2px}
+input{border:1px solid var(--line);padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--pool);color:#fff}
+header .wrap{display:flex;align-items:center;gap:10px;padding-block:12px;flex-wrap:wrap}
+header h1{font-size:32px;flex:1}
+#meetBtn{background:rgba(255,255,255,.15);color:#fff}
+nav{display:flex;gap:6px;padding-bottom:10px}
+nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:99px;font-weight:600;background:rgba(255,255,255,.12)}
+nav a.on{background:#fff;color:var(--pool)}
+</style>
+<header><div class="wrap"><h1>Heat Check</h1></div>
+<div class="wrap"><nav id="nav"><a href="#now" data-v="now">Now</a><a href="#events" data-v="events">Program</a><a href="#tv" data-v="tv">Big screen</a></nav></div></header>
+
+<style>
+.board{background:var(--pool);color:#fff;padding:8px 0 22px;background-image:repeating-linear-gradient(90deg,transparent 0 23%,rgba(255,255,255,.08) 23% 24%)}
+.board .lbl{font-size:15px;opacity:.85}
+.big{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.big .num{font-size:clamp(64px,18vw,120px)}
+.big small{display:block;font-family:Barlow;font-size:14px;opacity:.8}
+#nowNote{margin-top:6px;font-size:15px;opacity:.9}
+.rep{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.rep button{background:var(--red);color:#fff;font-size:18px;flex:1 1 200px;min-height:56px}
+.rep .alt{background:rgba(255,255,255,.16);flex:0 1 auto;font-size:16px}
+.step{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border-radius:12px;padding:6px 8px;margin-top:10px;flex-wrap:wrap}
+.step b{font-family:"Barlow Condensed";font-size:30px;min-width:44px;text-align:center}
+.step button{background:rgba(255,255,255,.2);color:#fff;width:44px;padding:0}
+.step span{font-size:14px}
+.step .go{width:auto;padding:0 14px;background:#fff;color:var(--pool);margin-left:auto}
+</style>
+<main id="v-now">
+<section class="board"><div class="wrap">
+ <div class="lbl"><span id="meetName"></span> · <span id="live">Connecting…</span></div>
+ <div class="big"><div><small>Event</small><span class="num" id="cE">–</span></div><div><small>Heat</small><span class="num" id="cH">–</span></div></div>
+ <div id="nowNote">Pick or start a meet to begin.</div>
+ <div class="rep"><button id="nextBtn">Next heat just started</button><button class="alt" id="undoBtn" hidden>Undo my last tap</button></div>
+ <div class="step" id="setRow">
+  <span>Event</span><button data-s="e,-1" aria-label="Event down">−</button><b id="sE">1</b><button data-s="e,1" aria-label="Event up">+</button>
+  <span>Heat</span><button data-s="h,-1" aria-label="Heat down">−</button><b id="sH">1</b><button data-s="h,1" aria-label="Heat up">+</button>
+  <button class="go" id="setBtn">Report this</button>
+ </div>
+</div></section>
+
+<style>
+.sec{padding:22px 0}
+#alarmOn{background:var(--aqua);color:#04263f;width:100%;margin-bottom:12px}
+.swim{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;border-left:6px solid var(--aqua)}
+.swim.soon{border-color:#f2a516}.swim.go{border-color:var(--red);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{background:light-dark(#ffe1e1,#4a1620)}}
+.swim .t{font-family:"Barlow Condensed";font-size:40px;line-height:1;text-align:right}
+.swim .x{grid-column:2;justify-self:end;min-height:36px;font-size:14px;background:transparent;color:var(--mute)}
+.add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr) auto;gap:8px}
+.add button{background:var(--pool);color:#fff}
+@media(max-width:480px){.add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.add input[name=who]{grid-column:1/-1}.add button{grid-column:1/-1}}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.row input{width:80px}
+</style>
+<section class="sec"><div class="wrap">
+ <h2>My swims</h2>
+ <button id="alarmOn">Turn on alarms (keep this page open)</button>
+ <div id="swims"></div>
+ <form class="add" id="addForm"><input name="e" inputmode="numeric" placeholder="Event #" required><input name="h" inputmode="numeric" placeholder="Heat #" required><input name="who" placeholder="Swimmer (optional)"><button>Add</button></form>
+ <div class="row"><label for="buf">Alarm me</label><input id="buf" type="number" min="1" max="30" value="5"><span>minutes before</span></div>
+ <p class="mute">Times are estimates from parents' taps and how long heats are really taking. Your swims are saved on this phone only.</p>
+</div></section>
+</main>
+
+<style>
+#v-events table{width:100%;border-collapse:collapse;margin-top:12px}
+#v-events td,#v-events th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+#v-events td input{min-height:40px}
+textarea{width:100%;min-height:120px;font:16px/1.4 Barlow;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
+.primary{background:var(--pool);color:#fff;margin-top:8px}
+</style>
+<main id="v-events" hidden><section class="sec"><div class="wrap">
+ <h2>Meet program</h2>
+ <p class="mute">Program start times from the posted heat sheet.</p><div hidden><textarea id="bulk"></textarea><button id="bulkBtn"></button><input id="dDist"><input id="dHeats"><button id="defBtn"></button></div>
+ <table><thead><tr><th>Event</th><th>Distance</th><th>Heats · program</th><th></th></tr></thead><tbody id="evRows"></tbody></table>
+</div></section></main>
+
+<style>
+#v-tv{position:fixed;inset:0;background:var(--pool);color:#fff;display:grid;place-content:center;text-align:center;z-index:5;padding:20px}
+#v-tv .num{font-size:min(30vw,40vh)}
+#v-tv .lbl{font-size:min(5vw,5vh);opacity:.85}
+#v-tv a{position:absolute;top:12px;left:12px;color:#fff}
+#tvNote{font-size:min(4vw,4vh);margin-top:10px;opacity:.85}
+</style>
+<div id="v-tv" hidden><a href="#now">Back</a><div class="lbl" id="tvMeet"></div><div style="display:flex;gap:6vw;justify-content:center"><div><div class="lbl">EVENT</div><div class="num" id="tvE">–</div></div><div><div class="lbl">HEAT</div><div class="num" id="tvH">–</div></div></div><div id="tvNote"></div></div>
+
+<style>
+dialog{border:0;border-radius:16px;padding:20px;width:min(420px,92vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.mlist button{display:block;width:100%;text-align:left;margin-bottom:6px}
+#alarmBox{position:fixed;inset:auto 12px 12px;background:var(--red);color:#fff;border-radius:16px;padding:16px;z-index:9;font-size:20px;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#alarmBox button{background:#fff;color:var(--red)}
+#toast{position:fixed;left:50%;bottom:20px;translate:-50%;background:#0b1f33;color:#fff;padding:10px 16px;border-radius:10px;z-index:8}
+</style>
+
+<div id="alarmBox" hidden><span id="alarmTxt"></span><button id="ackBtn">I'm on my way</button></div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const dev=ls.get('hc_dev',null)||(()=>{const d='d'+Math.random().toString(36).slice(2,10);ls.set('hc_dev',d);return d})();
+const TOPIC='heatcheck-yyn-20261212-q7m4k2x9',NT='https://ntfy.sh/'+TOPIC;let db=true,meets=[],mid='m-yyn-20261212',meet={name:'YYN vs LYBD/ASHT',date:'2026-12-12',defDist:50,defHeats:1},events={"3": {"n": 3, "label": "Girls 13-14 200 Medley Relay", "dist": 200, "heats": 1, "times": [755]}, "4": {"n": 4, "label": "Boys 13-14 200 Medley Relay", "dist": 200, "heats": 1, "times": [759]}, "5": {"n": 5, "label": "Girls 11-12 200 Medley Relay", "dist": 200, "heats": 2, "times": [761, 765]}, "6": {"n": 6, "label": "Boys 11-12 200 Medley Relay", "dist": 200, "heats": 1, "times": [768]}, "7": {"n": 7, "label": "Girls 9-10 200 Medley Relay", "dist": 200, "heats": 1, "times": [771]}, "8": {"n": 8, "label": "Boys 9-10 200 Medley Relay", "dist": 200, "heats": 1, "times": [776]}, "9": {"n": 9, "label": "Girls 8&U 100 Medley Relay", "dist": 100, "heats": 1, "times": [780]}, "10": {"n": 10, "label": "Boys 8&U 100 Medley Relay", "dist": 100, "heats": 1, "times": [782]}, "13": {"n": 13, "label": "Girls 13-14 200 Free", "dist": 200, "heats": 1, "times": [784]}, "14": {"n": 14, "label": "Boys 13-14 200 Free", "dist": 200, "heats": 1, "times": [786]}, "15": {"n": 15, "label": "Girls 11-12 200 Free", "dist": 200, "heats": 2, "times": [789, 792]}, "16": {"n": 16, "label": "Boys 11-12 200 Free", "dist": 200, "heats": 1, "times": [795]}, "18": {"n": 18, "label": "Boys 9-10 200 Free", "dist": 200, "heats": 1, "times": [799]}, "22": {"n": 22, "label": "Boys 13-14 200 IM", "dist": 200, "heats": 1, "times": [802]}, "23": {"n": 23, "label": "Girls 11-12 100 IM", "dist": 100, "heats": 1, "times": [806]}, "24": {"n": 24, "label": "Boys 11-12 100 IM", "dist": 100, "heats": 1, "times": [807]}, "25": {"n": 25, "label": "Girls 9-10 100 IM", "dist": 100, "heats": 1, "times": [809]}, "26": {"n": 26, "label": "Boys 9-10 100 IM", "dist": 100, "heats": 1, "times": [811]}, "27": {"n": 27, "label": "Girls 15&O 50 Free", "dist": 50, "heats": 1, "times": [814]}, "29": {"n": 29, "label": "Girls 13-14 50 Free", "dist": 50, "heats": 3, "times": [814, 815, 816]}, "30": {"n": 30, "label": "Boys 13-14 50 Free", "dist": 50, "heats": 2, "times": [817, 817]}, "31": {"n": 31, "label": "Girls 11-12 50 Free", "dist": 50, "heats": 4, "times": [818, 819, 820, 821]}, "32": {"n": 32, "label": "Boys 11-12 50 Free", "dist": 50, "heats": 2, "times": [822, 823]}, "33": {"n": 33, "label": "Girls 9-10 50 Free", "dist": 50, "heats": 3, "times": [824, 825, 826]}, "34": {"n": 34, "label": "Boys 9-10 50 Free", "dist": 50, "heats": 2, "times": [828, 829]}, "35": {"n": 35, "label": "Girls 8&U 25 Free", "dist": 25, "heats": 2, "times": [830, 831]}, "36": {"n": 36, "label": "Boys 8&U 25 Free", "dist": 25, "heats": 2, "times": [832, 832]}, "39": {"n": 39, "label": "Girls 13-14 100 Fly", "dist": 100, "heats": 1, "times": [833]}, "40": {"n": 40, "label": "Boys 13-14 100 Fly", "dist": 100, "heats": 1, "times": [835]}, "41": {"n": 41, "label": "Girls 11-12 50 Fly", "dist": 50, "heats": 1, "times": [836]}, "43": {"n": 43, "label": "Girls 9-10 50 Fly", "dist": 50, "heats": 1, "times": [837]}, "44": {"n": 44, "label": "Boys 9-10 50 Fly", "dist": 50, "heats": 1, "times": [838]}, "46": {"n": 46, "label": "Boys 8&U 25 Fly", "dist": 25, "heats": 1, "times": [839]}, "47": {"n": 47, "label": "Girls 15&O 100 Free", "dist": 100, "heats": 1, "times": [840]}, "49": {"n": 49, "label": "Girls 13-14 100 Free", "dist": 100, "heats": 3, "times": [841, 843, 844]}, "50": {"n": 50, "label": "Boys 13-14 100 Free", "dist": 100, "heats": 2, "times": [846, 847]}, "51": {"n": 51, "label": "Girls 11-12 100 Free", "dist": 100, "heats": 4, "times": [849, 850, 852, 854]}, "52": {"n": 52, "label": "Boys 11-12 100 Free", "dist": 100, "heats": 1, "times": [856]}, "53": {"n": 53, "label": "Girls 9-10 100 Free", "dist": 100, "heats": 2, "times": [857, 859]}, "54": {"n": 54, "label": "Boys 9-10 100 Free", "dist": 100, "heats": 2, "times": [861, 863]}, "55": {"n": 55, "label": "Girls 8&U 50 Free", "dist": 50, "heats": 1, "times": [865]}, "56": {"n": 56, "label": "Boys 8&U 50 Free", "dist": 50, "heats": 1, "times": [866]}, "59": {"n": 59, "label": "Girls 13-14 500 Free", "dist": 500, "heats": 2, "times": [868, 875]}, "60": {"n": 60, "label": "Boys 13-14 500 Free", "dist": 500, "heats": 1, "times": [885]}, "61": {"n": 61, "label": "Girls 15&O 100 Back", "dist": 100, "heats": 1, "times": [892]}, "63": {"n": 63, "label": "Girls 13-14 100 Back", "dist": 100, "heats": 1, "times": [894]}, "64": {"n": 64, "label": "Boys 13-14 100 Back", "dist": 100, "heats": 1, "times": [897]}, "65": {"n": 65, "label": "Girls 11-12 50 Back", "dist": 50, "heats": 2, "times": [899, 900]}, "66": {"n": 66, "label": "Boys 11-12 50 Back", "dist": 50, "heats": 2, "times": [901, 903]}, "67": {"n": 67, "label": "Girls 9-10 50 Back", "dist": 50, "heats": 2, "times": [904, 905]}, "68": {"n": 68, "label": "Boys 9-10 50 Back", "dist": 50, "heats": 2, "times": [908, 909]}, "69": {"n": 69, "label": "Girls 8&U 25 Back", "dist": 25, "heats": 2, "times": [911, 912]}, "70": {"n": 70, "label": "Boys 8&U 25 Back", "dist": 25, "heats": 1, "times": [913]}, "73": {"n": 73, "label": "Girls 13-14 100 Breast", "dist": 100, "heats": 2, "times": [914, 916]}, "74": {"n": 74, "label": "Boys 13-14 100 Breast", "dist": 100, "heats": 1, "times": [918]}, "75": {"n": 75, "label": "Girls 11-12 50 Breast", "dist": 50, "heats": 2, "times": [919, 920]}, "76": {"n": 76, "label": "Boys 11-12 50 Breast", "dist": 50, "heats": 2, "times": [921, 922]}, "77": {"n": 77, "label": "Girls 9-10 50 Breast", "dist": 50, "heats": 2, "times": [923, 925]}, "78": {"n": 78, "label": "Boys 9-10 50 Breast", "dist": 50, "heats": 2, "times": [926, 928]}, "79": {"n": 79, "label": "Girls 8&U 25 Breast", "dist": 25, "heats": 1, "times": [929]}, "80": {"n": 80, "label": "Boys 8&U 25 Breast", "dist": 25, "heats": 1, "times": [929]}, "83": {"n": 83, "label": "Girls 13-14 200 Free Relay", "dist": 200, "heats": 1, "times": [930]}, "84": {"n": 84, "label": "Boys 13-14 200 Free Relay", "dist": 200, "heats": 1, "times": [933]}, "85": {"n": 85, "label": "Girls 11-12 200 Free Relay", "dist": 200, "heats": 2, "times": [935, 938]}, "86": {"n": 86, "label": "Boys 11-12 200 Free Relay", "dist": 200, "heats": 1, "times": [940]}, "87": {"n": 87, "label": "Girls 9-10 200 Free Relay", "dist": 200, "heats": 1, "times": [943]}, "88": {"n": 88, "label": "Boys 9-10 200 Free Relay", "dist": 200, "heats": 1, "times": [946]}, "89": {"n": 89, "label": "Girls 8&U 100 Free Relay", "dist": 100, "heats": 1, "times": [949]}, "90": {"n": 90, "label": "Boys 8&U 100 Free Relay", "dist": 100, "heats": 1, "times": [951]}},reports=[],unsub=[],sel={e:1,h:1},selTouched=false;
+let audio=null,acked={},ringing=null;
+
+function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2500)}
+const fmt=d=>new Date(d).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const ago=ms=>{const m=Math.round(ms/60000);return m<1?'just now':m+' min ago'};
+
+/* ---------- model ---------- */
+const watches=()=>ls.get('hc_w_'+mid,[]);
+let seq=[],seqIdx={},evList=[];
+function buildSeq(){
+  seq=[];for(const x of Object.values(events))(x.times||[]).forEach((t,i)=>{if(t!=null)seq.push({e:x.n,h:i+1,t})});
+  seq.sort((a,b)=>a.t-b.t||a.e-b.e||a.h-b.h);seqIdx={};seq.forEach((p,i)=>seqIdx[p.e+':'+p.h]=i);
+  evList=Object.keys(events).map(Number).sort((a,b)=>a-b);
+}
+const key=p=>{const i=seqIdx[p.e+':'+p.h];if(i!=null)return i;if(!seq.length)return p.e*1000+p.h;let j=seq.findIndex(q=>q.e>p.e);if(j<0)j=seq.length;return j-.5+p.h*1e-3};
+const T=p=>{const i=seqIdx[p.e+':'+p.h];return i==null?null:seq[i].t*60};
+const dayMs=()=>{const d=(meet&&meet.date)||'';const[y,m,dd]=d.split('-').map(Number);return y?new Date(y,m-1,dd).getTime():null};
+const schedMs=p=>{const t=T(p),d=dayMs();return t==null||d==null?null:d+t*1e3};
+function nextPos(p){const i=seqIdx[p.e+':'+p.h];if(i!=null)return i+1<seq.length?{e:seq[i+1].e,h:seq[i+1].h}:null;let{e,h}=p;h++;if(h>info(e).heats){e++;h=1}return{e,h}}
+function info(n){
+  const e=events[n]||{};let heats=+e.heats||(e.times||[]).length||+(meet&&meet.defHeats)||3;
+  for(const w of watches())if(w.e==n)heats=Math.max(heats,w.h);
+  for(const r of reports)if(r.e==n)heats=Math.max(heats,r.h);
+  return{heats,dist:+e.dist||+(meet&&meet.defDist)||50};
+}
+const heatSec=n=>60+0.9*info(n).dist;
+const lt=(a,b)=>key(a)<key(b);
+function span(a,b){ // predicted seconds from start of a to start of b (unscaled)
+  const ta=T(a),tb=T(b);if(ta!=null&&tb!=null)return tb-ta;
+  if(lt(b,a))return -span(b,a);
+  let e=a.e,h=a.h,t=0,g=0;
+  while((e<b.e||(e==b.e&&h<b.h))&&g++<3000){t+=heatSec(e);h++;if(h>info(e).heats){e++;h=1}}
+  return t;
+}
+function accepted(){
+  const rs=[...reports].sort((a,b)=>a.ts-b.ts),out=[];
+  for(const r of rs){
+    const last=out[out.length-1];
+    if(!last){out.push(r);continue}
+    const peers=rs.filter(o=>o.dev!==r.dev&&Math.abs(o.ts-r.ts)<4*60e3&&o.e==r.e);
+    if(lt(r,last)){ // backward: only a correction if 2+ others agree
+      const agree=new Set(rs.filter(o=>o.e==r.e&&o.h==r.h&&Math.abs(o.ts-r.ts)<3*60e3).map(o=>o.dev));
+      if(agree.size>=2)out.push(r);continue;
+    }
+    if(r.e-last.e>3&&!peers.length)continue; // big jump needs a second parent
+    out.push(r);
+  }
+  return out;
+}
+function pace(acc){
+  const rs=[];
+  for(let i=1;i<acc.length;i++){const a=acc[i-1],b=acc[i],dt=(b.ts-a.ts)/1e3,p=span(a,b);
+    if(p>0&&dt>20&&dt<25*60)rs.push(dt/p)}
+  const r=rs.slice(-8).sort((x,y)=>x-y);if(!r.length)return 1;
+  return Math.min(2.5,Math.max(.4,r[r.length>>1]));
+}
+function state(){
+  const acc=accepted(),last=acc[acc.length-1];if(!last)return null;
+  const m=pace(acc),el=(Date.now()-last.ts)/1e3;
+  let est={e:last.e,h:last.h},g=0; // estimated current
+  while(g++<500){const n=nextPos(est);if(!n)break;const sp=span(last,n)*m;if(sp>el||(sp<=0&&g>200))break;est=n}
+  const devs=new Set(reports.filter(r=>Date.now()-r.ts<20*60e3).map(r=>r.dev)).size;
+  const sm=schedMs(last),drift=sm==null?null:Math.round((last.ts-sm)/60e3);
+  return{last,m,el,est,devs,drift};
+}
+function eta(w,s){ // seconds until watched heat starts
+  return span(s.last,w)*s.m-s.el;
+}
+
+/* ---------- render ---------- */
+function render(){
+  $('#meetName').textContent=meet?meet.name:'No meet picked';$('#tvMeet').textContent=meet?meet.name:'';
+  
+  const s=meet&&state();
+  if(s){
+    $('#cE').textContent=s.last.e;$('#cH').textContent=s.last.h;$('#tvE').textContent=s.last.e;$('#tvH').textContent=s.last.h;
+    const moved=s.est.e!=s.last.e||s.est.h!=s.last.h;
+    const lab=events[s.last.e]&&events[s.last.e].label;
+    const dr=s.drift==null?'':s.drift>1?` · ${s.drift} min behind program`:s.drift<-1?` · ${-s.drift} min ahead of program`:' · on program time';
+    const note=(lab?lab+' · ':'')+`Reported ${ago(s.el*1e3)}${dr} · ${s.devs} parent${s.devs==1?'':'s'} reporting`+(moved?` · probably on Event ${s.est.e} Heat ${s.est.h} by now`:'')+(s.el>15*60?' · No recent taps. If you are poolside, tap below.':'');
+    $('#nowNote').textContent=note;$('#tvNote').textContent=`Updated ${ago(s.el*1e3)}`;
+    if(!selTouched){sel={e:s.last.e,h:s.last.h}}
+  }else if(meet){$('#cE').textContent='–';$('#cH').textContent='–';$('#nowNote').textContent='No reports yet. If you are poolside, set the event and heat below and tap Report this.';$('#tvE').textContent='–';$('#tvH').textContent='–'}
+  $('#sE').textContent=sel.e;$('#sH').textContent=sel.h;
+  $('#undoBtn').hidden=!reports.some(r=>r.dev===dev&&Date.now()-r.ts<10*60e3);
+  renderSwims(s);
+}
+function renderSwims(s){
+  const buf=(+$('#buf').value||5)*60,ws=watches();
+  if(!meet){$('#swims').innerHTML='<p class="mute">Pick a meet first.</p>';return}
+  if(!ws.length){$('#swims').innerHTML='<p class="mute">Add your swimmer\'s events and heats below.</p>';return}
+  const list=ws.map((w,i)=>({w,i,t:s?eta(w,s):null})).sort((a,b)=>lt(a.w,b.w)?-1:1);
+  $('#swims').innerHTML=list.map(({w,i,t})=>{
+    const pm=schedMs(w),lab=events[w.e]&&events[w.e].label;
+    let big='?',sub=pm?`Program time ${fmt(pm)} · no taps yet`:'Waiting for the first report',cls='';
+    if(t==null&&pm){t=(pm-Date.now())/1e3}
+    if(pm&&s)sub='';
+    if(t!=null){
+      const past=s?lt(w,s.est)&&!(w.e==s.est.e&&w.h==s.est.h):t<-120;
+      const ps=pm?` · program ${fmt(pm)}`:'';
+      if(past&&t<-120){big='Done';sub='Already swum'}
+      else if(t<=60){big='Now';sub='In the water or behind the blocks';cls='go'}
+      else{const min=Math.round(t/60),start=Date.now()+t*1e3;big=min+' min';sub=`About ${fmt(start)} · be back by ${fmt(start-buf*1e3)}`+(s?ps:' (program time, no taps yet)');cls=t<=buf?'go':t<=buf+600?'soon':''}
+      if(cls==='go'&&t>-60)check(w,i,t);
+    }
+    return `<div class="swim ${cls}"><div><b>Event ${esc(w.e)} · Heat ${esc(w.h)}</b>${w.who?' · '+esc(w.who):''}${lab?`<div>${esc(lab)}</div>`:''}<div class="mute">${esc(sub)}</div></div><div class="t">${esc(big)}</div><button class="x" data-del="${i}">Remove</button></div>`;
+  }).join('');
+}
+function check(w,i,t){
+  const k=mid+':'+w.e+':'+w.h;if(acked[k])return;
+  $('#alarmTxt').textContent=`Event ${w.e} Heat ${w.h}${w.who?' ('+w.who+')':''}: ${t<=60?'swimming now!':'about '+Math.round(t/60)+' min. Head back!'}`;
+  $('#alarmBox').hidden=false;$('#alarmBox').dataset.k=k;
+  if(!ringing){ringing=setInterval(beep,1500);beep()}
+}
+function beep(){
+  try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+  if(!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;o.type='square';
+  g.gain.setValueAtTime(.25,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.6);
+  o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
+}
+function renderEvents(){
+  const ns=Object.keys(events).map(Number).sort((a,b)=>a-b);
+  $('#evRows').innerHTML=ns.length?ns.map(n=>`<tr><td>${esc(n)}${events[n].label?' '+esc(events[n].label):''}</td><td>${esc(events[n].dist)}</td><td>${esc(events[n].heats)}${(events[n].times||[]).length&&dayMs()?' · '+esc(events[n].times.map(t=>fmt(dayMs()+t*6e4)).join(', ')):''}</td><td></td></tr>`).join(''):'<tr><td colspan="4" class="mute">No events entered yet. Defaults are in use.</td></tr>';
+  buildSeq();if(meet){$('#dDist').value=meet.defDist||50;$('#dHeats').value=meet.defHeats||3}
+}
+function renderMeets(){return;
+  }
+
+/* ---------- views ---------- */
+function route(){
+  const v=['events','tv'].includes(location.hash.slice(1))?location.hash.slice(1):'now';
+  $('#v-now').hidden=v!=='now';$('#v-events').hidden=v!=='events';$('#v-tv').hidden=v!=='tv';
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+}
+addEventListener('hashchange',route);route();
+
+/* ---------- data ---------- */
+let undone=new Set(),raw=[{id:'seed-51-4',e:51,h:4,ts:1797102480000,dev:'justin'}];reports=raw.slice();
+function ingest(m){try{const x=JSON.parse(m);if(x.undo){undone.add(x.undo)}else if(x.e>0&&x.h>0&&x.id){if(!raw.some(r=>r.id===x.id))raw.push(x)}reports=raw.filter(r=>!undone.has(r.id));render()}catch(e){}}
+function connect(){
+  let es;try{es=new EventSource(NT+'/sse?since=12h')}catch(e){}
+  if(es){es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event==='message')ingest(d.message)}catch(e){}};es.onopen=()=>{$('#live').textContent='Live'};es.onerror=()=>{$('#live').textContent='Reconnecting…'}}
+  const poll=async()=>{try{const t=await (await fetch(NT+'/json?poll=1&since=12h')).text();t.split('\n').forEach(l=>{if(!l)return;try{const d=JSON.parse(l);if(d.event==='message')ingest(d.message)}catch(e){}})}catch(e){}};
+  poll();setInterval(poll,30000);
+}
+async function send(obj){const r=await fetch(NT,{method:'POST',body:JSON.stringify(obj)});if(!r.ok)throw new Error(r.status);ingest(JSON.stringify(obj))}
+async function report(e,h){
+  const id=Date.now()+'-'+dev;
+  try{await send({id,e,h,ts:Date.now(),dev});selTouched=false;toast(`Reported Event ${e} Heat ${h}`)}catch(err){toast('Could not send. Check your connection.')}
+}
+/* ---------- events ---------- */
+$('#nextBtn').onclick=()=>{const s=state();if(!s){toast('Set the event and heat below first');return}
+  const n=nextPos(s.last);if(!n){toast('That was the last heat');return}report(n.e,n.h)};
+$('#setBtn').onclick=()=>report(sel.e,sel.h);
+$('#setRow').addEventListener('click',ev=>{const b=ev.target.closest('[data-s]');if(!b)return;const[k,d]=b.dataset.s.split(',');if(k==='e'&&evList.length){let i=evList.findIndex(x=>x>=sel.e);if(i<0)i=evList.length-1;if(evList[i]!==sel.e&&+d<0)i--;else i+= +d;sel.e=evList[Math.max(0,Math.min(evList.length-1,i))];sel.h=1}else if(k==='h'){sel.h=Math.max(1,Math.min(info(sel.e).heats,sel.h+ +d))}else sel[k]=Math.max(1,sel[k]+ +d);selTouched=true;$('#sE').textContent=sel.e;$('#sH').textContent=sel.h});
+$('#undoBtn').onclick=async()=>{const mine=reports.filter(r=>r.dev===dev).sort((a,b)=>b.ts-a.ts)[0];if(!mine)return;try{await send({undo:mine.id});toast('Removed your last tap')}catch(e){toast('Could not undo')}};
+$('#addForm').onsubmit=ev=>{ev.preventDefault();if(!mid){toast('Pick a meet first');return}const f=new FormData(ev.target),e=parseInt(f.get('e')),h=parseInt(f.get('h'));if(!(e>0&&h>0))return;
+  const ws=watches();ws.push({e,h,who:String(f.get('who')||'').trim().slice(0,30)});ls.set('hc_w_'+mid,ws);ev.target.reset();render()};
+$('#swims').addEventListener('click',ev=>{const b=ev.target.closest('[data-del]');if(!b)return;const ws=watches();ws.splice(+b.dataset.del,1);ls.set('hc_w_'+mid,ws);render()});
+$('#buf').value=ls.get('hc_buf',5);$('#buf').onchange=()=>{ls.set('hc_buf',+$('#buf').value||5);render()};
+$('#alarmOn').onclick=()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();beep()}catch(e){}
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+  $('#alarmOn').textContent='Alarms on. Keep this page open with the volume up.'};
+$('#ackBtn').onclick=()=>{acked[$('#alarmBox').dataset.k]=1;$('#alarmBox').hidden=true;clearInterval(ringing);ringing=null};
+
+
+setInterval(render,15000);render();
+
+buildSeq();renderEvents();render();connect();
+}
+</script>
+</body>
+</html>
