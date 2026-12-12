@@ -298,7 +298,7 @@ function beep(){
   o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
 }
 function renderLearned(){const e=Object.entries(learned.spec);if(!e.length)return;
-  const f=v=>{const m=Math.floor(v/60),s=Math.round(v%60);return m?`${m}:${String(s).padStart(2,'0')}`:`${s}s`};
+  const f=v=>{v=Math.round(v);const m=Math.floor(v/60),s=v%60;return m?`${m}:${String(s).padStart(2,'0')}`:`${s}s`};
   $('#learnedList').innerHTML=e.sort().map(([k,v])=>`<div>${esc(k)}: about ${esc(f(v.sec))} per heat (${v.n} seen)</div>`).join('')}
 function renderEvents(){
   const ns=Object.keys(events).map(Number).sort((a,b)=>a-b);
