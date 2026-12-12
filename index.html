@@ -112,7 +112,7 @@ textarea{width:100%;min-height:120px;font:16px/1.4 Barlow;border:1px solid var(-
 </style>
 <main id="v-events" hidden><section class="sec"><div class="wrap">
  <h2>Meet program</h2>
- <p class="mute">Program start times from the posted heat sheet.</p><div hidden><textarea id="bulk"></textarea><button id="bulkBtn"></button><input id="dDist"><input id="dHeats"><button id="defBtn"></button></div>
+ <p class="mute">Program start times from the posted heat sheet.</p><h3>Learned heat times</h3><div id="learnedList" class="mute">Nothing learned yet. It learns as parents tap.</div><div hidden><textarea id="bulk"></textarea><button id="bulkBtn"></button><input id="dDist"><input id="dHeats"><button id="defBtn"></button></div>
  <table><thead><tr><th>Event</th><th>Distance</th><th>Heats · program</th><th></th></tr></thead><tbody id="evRows"></tbody></table>
 </div></section></main>
 
@@ -206,17 +206,39 @@ function pace(acc){
   const r=rs.slice(-8).sort((x,y)=>x-y);if(!r.length)return 1;
   return Math.min(2.5,Math.max(.4,r[r.length>>1]));
 }
+/* learning: how long each kind of heat really takes */
+const kindOf=e=>{const l=(events[e]&&events[e].label)||'';return{spec:l.replace(/^(Girls|Boys)\s+/,''),gen:l.replace(/^(Girls|Boys)\s+\S+\s+/,'')}};
+let learned={spec:{},gen:{}};
+function learn(acc){
+  const sp={},gn={};
+  for(let i=1;i<acc.length;i++){const a=acc[i-1],b=acc[i],n=nextPos(a);if(!n||n.e!=b.e||n.h!=b.h)continue;
+    const dt=(b.ts-a.ts)/1e3;if(dt<15||dt>15*60)continue;const k=kindOf(a.e);if(!k.spec)continue;
+    (sp[k.spec]=sp[k.spec]||[]).push(dt);(gn[k.gen]=gn[k.gen]||[]).push(dt)}
+  const med=o=>{const r={};for(const k in o){const v=o[k].slice(-6).sort((x,y)=>x-y);r[k]={sec:v[v.length>>1],n:o[k].length}}return r};
+  learned={spec:med(sp),gen:med(gn)};
+}
+function heatDur(x,m){ // predicted seconds from start of heat x to start of the next heat
+  const n=nextPos(x),tx=T(x),tn=n?T(n):null;
+  if(tx!=null&&tn!=null&&tn-tx<=0)return 0; // swum together with the next heat
+  const k=kindOf(x.e),L=learned.spec[k.spec]||learned.gen[k.gen];
+  if(L)return L.sec;
+  return(tx!=null&&tn!=null?tn-tx:heatSec(x.e))*m;
+}
+function predict(a,b,m){ // seconds from start of a to start of b, using learned heat times
+  if(!lt(a,b))return(lt(b,a)?-predict(b,a,m):0);
+  let p={e:a.e,h:a.h},t=0,g=0;while(lt(p,b)&&g++<2000){t+=heatDur(p,m);const n=nextPos(p);if(!n)break;p=n}return t;
+}
 function state(){
   const acc=accepted(),last=acc[acc.length-1];if(!last)return null;
-  const m=pace(acc),el=(Date.now()-last.ts)/1e3;
+  const m=pace(acc),el=(Date.now()-last.ts)/1e3;learn(acc);
   let est={e:last.e,h:last.h},g=0; // estimated current
-  while(g++<500){const n=nextPos(est);if(!n)break;const sp=span(last,n)*m;if(sp>el||(sp<=0&&g>200))break;est=n}
+  while(g++<500){const n=nextPos(est);if(!n)break;const sp=predict(last,n,m);if(sp>el||(sp<=0&&g>200))break;est=n}
   const devs=new Set(reports.filter(r=>Date.now()-r.ts<20*60e3).map(r=>r.dev)).size;
   const sm=schedMs(last),drift=sm==null?null:Math.round((last.ts-sm)/60e3);
   return{last,m,el,est,devs,drift};
 }
 function eta(w,s){ // seconds until watched heat starts
-  return span(s.last,w)*s.m-s.el;
+  return predict(s.last,w,s.m)-s.el;
 }
 
 /* ---------- render ---------- */
@@ -234,8 +256,9 @@ function render(){
     $('#nowNote').textContent=note;$('#tvNote').textContent=`Updated ${ago(s.el*1e3)}`;
     if(!selTouched){sel={e:s.last.e,h:s.last.h}}
   }else if(meet){$('#cE').textContent='–';$('#cH').textContent='–';$('#nowNote').textContent='No reports yet. If you are poolside, set the event and heat below and tap Report this.';$('#tvE').textContent='–';$('#tvH').textContent='–'}
-  if(seq.length){const L=seq[seq.length-1],endMs=s?Date.now()+(eta(L,s)+heatSec(L.e))*1e3:schedMs(L)+heatSec(L.e)*1e3;
+  if(seq.length){const L=seq[seq.length-1],endMs=s?Date.now()+(eta(L,s)+heatDur(L,s.m))*1e3:schedMs(L)+heatSec(L.e)*1e3;
     const txt=endMs<Date.now()?'Meet is over':`Meet ends about ${fmt(endMs)}`+(s?'':' (program)');$('#meetEnd').textContent=txt;$('#tvEnd').textContent=txt}
+  renderLearned();
   $('#sE').textContent=sel.e;$('#sH').textContent=sel.h;
   $('#undoBtn').hidden=!reports.some(r=>r.dev===dev&&Date.now()-r.ts<10*60e3);
   renderSwims(s);
@@ -274,6 +297,9 @@ function beep(){
   g.gain.setValueAtTime(.25,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.6);
   o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
 }
+function renderLearned(){const e=Object.entries(learned.spec);if(!e.length)return;
+  const f=v=>{const m=Math.floor(v/60),s=Math.round(v%60);return m?`${m}:${String(s).padStart(2,'0')}`:`${s}s`};
+  $('#learnedList').innerHTML=e.sort().map(([k,v])=>`<div>${esc(k)}: about ${esc(f(v.sec))} per heat (${v.n} seen)</div>`).join('')}
 function renderEvents(){
   const ns=Object.keys(events).map(Number).sort((a,b)=>a-b);
   $('#evRows').innerHTML=ns.length?ns.map(n=>`<tr><td>${esc(n)}${events[n].label?' '+esc(events[n].label):''}</td><td>${esc(events[n].dist)}</td><td>${esc(events[n].heats)}${(events[n].times||[]).length&&dayMs()?' · '+esc(events[n].times.map(t=>fmt(dayMs()+t*6e4)).join(', ')):''}</td><td></td></tr>`).join(''):'<tr><td colspan="4" class="mute">No events entered yet. Defaults are in use.</td></tr>';
